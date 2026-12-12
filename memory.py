@@ -1,58 +1,50 @@
 import argparse
-from copy import copy
-from math import ceil
-from copy import deepcopy
 
 def parse_cli() -> argparse.Namespace:
     """
     Parses command line arguments using argparse library
     """
-    
+
     parser = argparse.ArgumentParser()
-    
+
     parser.add_argument("infile")
-    parser.add_argument("schedule", choices=["EDF", "RM"])
-    parser.add_argument("ee", nargs="?", choices=["EE"], default=None) # EE is optional
+    parser.add_argument("algorithm", choices=["RAND", "FIFO", "LRU", "PER"])
 
     return parser.parse_args()
 
 def main():
-    pg_faults: int = 0
     args = parse_cli()
 
+    references = []
+
+    with open(args.infile, "r") as file:
+        for line in file:
+            values = line.split()
+
+            # Ignore blank lines
+            if not values:
+                continue
+
+            process_number = int(values[0])
+            address = int(values[1])
+            operation = values[2]
+
+            # Each page is 512 bytes
+            page_number = address // 512
+            offset = address % 512
+
+            references.append((process_number, address, operation, page_number, offset))
+
     print("Input file:", args.infile)
-    print("Scheduling algorithm:", args.schedule)
+    print("Algorithm:", args.algorithm)
 
-    if args.ee == "EE":
-        print("EE option enabled")
+    print("Number of references:", len(references))
 
-    try:
-        with open(args.infile, "r") as file:
-            for line_number, line in enumerate(file, start=1):
-                values = line.split()
+    # Display the parsed data
+    for reference in references:
+        process, address, operation, page, offset = reference
 
-                # Skip blank lines
-                if not values:
-                    continue
-
-                # Each line contains: process number, memory address, operation
-                if len(values) != 3:
-                    print(f"Skipping invalid line {line_number}: {line.strip()}")
-                    continue
-
-                process_number = int(values[0])
-                address = int(values[1])
-                operation = values[2]
-
-                print(f"Process: {process_number}, Address: {address}, Operation: {operation}")
-
-                if operation == "W":
-                    print("  Address was written to")
-                elif operation == "R":
-                    print("  Address was read from")
-
-    except FileNotFoundError:
-        print(f"Error: Could not open {args.infile}")
+        print(f"Process: {process}, Address: {address}, Operation: {operation}, Page: {page}, Offset: {offset}")
 
 if __name__ == "__main__":
     main()
