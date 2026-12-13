@@ -159,9 +159,6 @@ def per(references, virt_pg_table, physical_pg_table): #ryan
     pass
 
 def main():
-    pg_faults: int = 0
-    disk_refs: int = 0
-    dirty_writes: int = 0
     
     """
     Format:
