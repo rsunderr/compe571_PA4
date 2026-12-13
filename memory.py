@@ -211,7 +211,82 @@ def lru(references, virt_pg_table, physical_pg_table):
             physical_pg_table[evicted_physical_page] = (process_number, vpn)
 
 def per(references, virt_pg_table, physical_pg_table): #ryan
-    pass
+    global PAGE_FAULTS, MEMORY_REFERENCES, DIRTY_PAGE_WRITES
+    page_queue = []
+
+    for reference_number, reference in enumerate(references, start=1):
+        process_number, vpn, offset, operation = reference
+
+        # Check if the page is already in the physical page table
+        if virt_pg_table[process_number][vpn][0] is not None:
+
+            # Set the reference bit to 1 since the page is being accessed
+            virt_pg_table[process_number][vpn][2] = 1
+
+            # check if the operation is a write operation
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1
+
+        elif len(page_queue) < len(physical_pg_table):
+            PAGE_FAULTS += 1
+            MEMORY_REFERENCES += 1
+            
+            # There is space in physical memory
+            physical_page_number = physical_pg_table.index(0)  # Assign the next available physical page number
+            page_queue.append(physical_page_number)  # Add the physical page number to the queue
+            virt_pg_table[process_number][vpn][0] = physical_page_number
+            physical_pg_table[physical_page_number] = (process_number, vpn)  # Store the process number and VPN in the physical page table
+            virt_pg_table[process_number][vpn][2] = 1  # Set reference bit to 1 for the new page
+
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1 for the new page
+
+        else:
+            PAGE_FAULTS += 1
+            MEMORY_REFERENCES += 1
+            
+            # Physical memory is full
+            
+            # Choose by reference bit, then dirty bit, then lowest frame number
+            best_priority = None
+            evicted_physical_page = None
+            
+            for frame in page_queue:
+                pid, resident_vpn = physical_pg_table[frame]
+                _, dirty_bit, ref_bit = virt_pg_table[pid][resident_vpn]
+                priority = (ref_bit, dirty_bit, frame)
+
+                if best_priority is None or priority < best_priority:
+                    best_priority = priority
+                    evicted_physical_page = frame
+
+            page_queue.remove(evicted_physical_page)
+
+            evicted_process, evicted_vpn = physical_pg_table[evicted_physical_page]
+
+            if virt_pg_table[evicted_process][evicted_vpn][1]:  # Check if the evicted page is dirty
+                DIRTY_PAGE_WRITES += 1  # Increment dirty page writes counter
+                MEMORY_REFERENCES += 1  # Increment memory references counter for writing back to disk
+
+            # Update the virtual page table for the evicted page
+            virt_pg_table[evicted_process][evicted_vpn][0] = None
+            virt_pg_table[evicted_process][evicted_vpn][1] = 0  # Reset dirty bit
+            virt_pg_table[evicted_process][evicted_vpn][2] = 0  # Reset reference bit
+
+            # Load the new page into the freed physical page
+            virt_pg_table[process_number][vpn][0] = evicted_physical_page
+            virt_pg_table[process_number][vpn][2] = 1  # Set reference bit to 1 for the new page
+
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1 for the new page
+
+            page_queue.append(evicted_physical_page)
+            physical_pg_table[evicted_physical_page] = (process_number, vpn)
+        
+        if reference_number % 200 == 0:
+            for page_table in virt_pg_table.values():
+                for entry in page_table.values():
+                    entry[2] = 0
 
 def main():
     
