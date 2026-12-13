@@ -1,5 +1,7 @@
 import argparse
 
+DEBUG = False
+
 def parse_cli() -> argparse.Namespace:
     """
     Parses command line arguments using argparse library
@@ -12,10 +14,26 @@ def parse_cli() -> argparse.Namespace:
 
     return parser.parse_args()
 
+def rand():
+    pass
+
+def fifo():
+    pass
+
+def lru():
+    pass
+
+def per():
+    pass
+
 def main():
+    pg_faults: int = 0
+    disk_refs: int = 0
+    dirty_writes: int = 0
+    
     args = parse_cli()
 
-    references = []
+    references: list[tuple[int, int, str, int, int]] = []
 
     with open(args.infile, "r") as file:
         for line in file:
@@ -39,12 +57,24 @@ def main():
     print("Algorithm:", args.algorithm)
 
     print("Number of references:", len(references))
+    
+    # Select algo based on args
+    match(args.algorithm):
+        case "RAND":
+            rand()
+        case "FIFO":
+            fifo()
+        case "LRU":
+            lru()
+        case "PER":
+            per()
 
     # Display the parsed data
-    for reference in references:
-        process, address, operation, page, offset = reference
+    if DEBUG:
+        for reference in references:
+            process, address, operation, page, offset = reference
 
-        print(f"Process: {process}, Address: {address}, Operation: {operation}, Page: {page}, Offset: {offset}")
+            print(f"Process: {process}, Address: {address}, Operation: {operation}, Page: {page}, Offset: {offset}")
 
 if __name__ == "__main__":
     main()
