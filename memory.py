@@ -1,7 +1,7 @@
 import argparse
 
 # ryry branch
-DEBUG = False
+DEBUG = True
 
 def parse_cli() -> argparse.Namespace:
     """
@@ -57,6 +57,7 @@ def main():
     """
     args = parse_cli()    
     virt_pg_table: dict[int, dict[int, list[int | bool | None]]] = {}
+    references: list[tuple[int, int, str, int, int]] = []
 
     with open(args.infile, "r") as file:
         for line in file:
@@ -71,6 +72,9 @@ def main():
 
             # Each page is 512 bytes
             vpn = address // 512
+            offset = address % 512
+
+            references.append((process_number, vpn, offset, operation))
 
             # Create the process entry if necessary
             if process_number not in virt_pg_table:
