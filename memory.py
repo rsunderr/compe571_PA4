@@ -2,7 +2,7 @@ import argparse
 import math
 import random
 
-DEBUG = True
+DEBUG = False
 
 PAGE_FAULTS = 0
 MEMORY_REFERENCES = 0
@@ -16,7 +16,7 @@ def parse_cli() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
 
     parser.add_argument("infile")
-    parser.add_argument("algorithm", choices=["RAND", "FIFO", "LRU", "PER"])
+    parser.add_argument("algorithm", choices=["RAND", "FIFO", "LRU", "PER", "MOD"])
 
     return parser.parse_args()
 
@@ -56,7 +56,7 @@ def rand(references, virt_pg_table, physical_pg_table):
         MEMORY_REFERENCES += 1
 
         
-        if len(page_queue) < len(physical_pg_table):
+        if physical_pg_table.count(0) > 0:
             # There is space in physical memory
             physical_page_number = physical_pg_table.index(0)  # Assign the next available physical page number
             page_queue.append(physical_page_number)  # Add the physical page number to the queue
@@ -114,7 +114,7 @@ def fifo(references, virt_pg_table, physical_pg_table):
         # Page fault occurs
         PAGE_FAULTS += 1
         MEMORY_REFERENCES += 1
-        if len(page_queue) < len(physical_pg_table):
+        if physical_pg_table.count(0) > 0:
             # There is space in physical memory
             physical_page_number = physical_pg_table.index(0)  # Assign the next available physical page number
             page_queue.append(physical_page_number)  # Add the physical page number to the queue
@@ -174,7 +174,7 @@ def lru(references, virt_pg_table, physical_pg_table):
         # Page fault occurs
         PAGE_FAULTS += 1
         MEMORY_REFERENCES += 1
-        if len(page_queue) < len(physical_pg_table):
+        if physical_pg_table.count(0) > 0:
             # There is space in physical memory
             physical_page_number = physical_pg_table.index(0)  # Assign the next available physical page number
             page_queue.append(physical_page_number)  # Add the physical page number to the queue
@@ -288,6 +288,78 @@ def per(references, virt_pg_table, physical_pg_table): #ryan
                 for entry in page_table.values():
                     entry[2] = 0
 
+def modified_lru(references, virt_pg_table, physical_pg_table):
+    global PAGE_FAULTS, MEMORY_REFERENCES, DIRTY_PAGE_WRITES
+    page_queue = []
+
+    for reference in references:
+        process_number, vpn, offset, operation = reference
+
+        # Check if the page is already in the physical page table
+        if virt_pg_table[process_number][vpn][0] is not None:
+
+            page_queue.remove(virt_pg_table[process_number][vpn][0])  # Remove the page from its current position in the queue
+            page_queue.append(virt_pg_table[process_number][vpn][0])  # Add the page to the end of the queue to mark it as most recently used
+
+            # Set the reference bit to 1 since the page is being accessed
+            virt_pg_table[process_number][vpn][2] = 1
+
+            # check if the operation is a write operation
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1
+            continue  # Page is already in memory
+
+        # Page fault occurs
+        PAGE_FAULTS += 1
+        MEMORY_REFERENCES += 1
+        if physical_pg_table.count(0) > 0:
+            # There is space in physical memory
+            physical_page_number = physical_pg_table.index(0)  # Assign the next available physical page number
+            page_queue.append(physical_page_number)  # Add the physical page number to the queue
+            virt_pg_table[process_number][vpn][0] = physical_page_number
+            physical_pg_table[physical_page_number] = (process_number, vpn)  # Store the process number and VPN in the physical page table
+            virt_pg_table[process_number][vpn][2] = 1  # Set reference bit to 1 for the new page
+
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1 for the new page
+
+        else:
+            # Physical memory is full: evict the least recently used page.
+            evicted_physical_page = None
+
+            for i in range(4):
+                page = page_queue[i]
+                pid, resident_vpn = physical_pg_table[page]
+
+                if virt_pg_table[pid][resident_vpn][1] == 0:
+                    evicted_physical_page = page_queue.pop(i)
+                    break
+
+            # All pages are dirty: evict the least recently used page.
+            if evicted_physical_page is None:
+                evicted_physical_page = page_queue.pop(0)
+
+            evicted_process, evicted_vpn = physical_pg_table[evicted_physical_page]
+
+            if virt_pg_table[evicted_process][evicted_vpn][1]:  # Check if the evicted page is dirty
+                DIRTY_PAGE_WRITES += 1  # Increment dirty page writes counter
+                MEMORY_REFERENCES += 1  # Increment memory references counter for writing back to disk
+
+            # Update the virtual page table for the evicted page
+            virt_pg_table[evicted_process][evicted_vpn][0] = None
+            virt_pg_table[evicted_process][evicted_vpn][1] = 0  # Reset dirty bit
+            virt_pg_table[evicted_process][evicted_vpn][2] = 0  # Reset reference bit
+
+            # Load the new page into the freed physical page
+            virt_pg_table[process_number][vpn][0] = evicted_physical_page
+            virt_pg_table[process_number][vpn][2] = 1  # Set reference bit to 1 for the new page
+
+            if operation == 'W':
+                virt_pg_table[process_number][vpn][1] = 1  # Set dirty bit to 1 for the new page
+
+            page_queue.append(evicted_physical_page)
+            physical_pg_table[evicted_physical_page] = (process_number, vpn)
+
 def main():
     
     """
@@ -356,6 +428,8 @@ def main():
             lru(references, virt_pg_table, physical_pg_table)
         case "PER":
             per(references, virt_pg_table, physical_pg_table)
+        case "MOD":
+            modified_lru(references, virt_pg_table, physical_pg_table)
 
     if DEBUG:
             print_table(virt_pg_table)
